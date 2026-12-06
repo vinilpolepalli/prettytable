@@ -412,6 +412,51 @@ class TestAlignment:
         assert "c" not in table._align
 
 
+class TestRenameColumns:
+    """Renaming columns via field_names keeps each column's settings."""
+
+    def test_rename_keeps_column_settings(self) -> None:
+        table = PrettyTable(["name", "count", "ratio"])
+        table.add_row(["alpha", 7, 0.123456])
+        table.add_row(["beta", 12, None])
+        table.align["name"] = "l"
+        table.valign["count"] = "b"
+        table.int_format["count"] = "03"
+        table.float_format["ratio"] = ".2"
+        table.none_format["ratio"] = "-"
+        table.max_width["name"] = 4
+        table.min_width["count"] = 7
+        table.custom_format["name"] = lambda field, value: value.upper()
+        before = table.get_string()
+
+        # Keep "name", rename the other two columns
+        table.field_names = ["name", "total", "share"]
+
+        assert table.get_string() == before.replace("count", "total").replace(
+            "ratio", "share"
+        )
+        assert table.align["name"] == "l"
+        assert table.valign["total"] == "b"
+        assert table.int_format == {"total": "03"}
+        assert table.float_format == {"share": ".2"}
+        assert table.none_format == {"share": "-"}
+        assert table.max_width == {"name": 4}
+        assert table.min_width == {"total": 7}
+        assert list(table.custom_format) == ["name"]
+
+    def test_swapped_names_swap_settings(self) -> None:
+        table = PrettyTable(["a", "b"])
+        table.add_row([1.5, 2.25])
+        table.align["a"] = "l"
+        table.float_format["a"] = ".3"
+
+        table.field_names = ["b", "a"]
+
+        assert table.align["b"] == "l"
+        assert table.align["a"] == "c"
+        assert table.float_format == {"b": ".3"}
+
+
 class TestOptionOverride:
     """Make sure all options are properly overwritten by get_string."""
 

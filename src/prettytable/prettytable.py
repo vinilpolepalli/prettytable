@@ -138,6 +138,18 @@ _DEPRECATED_RANDOM: Final = TableStyle.RANDOM
 
 BASE_ALIGN_VALUE: Final = "base_align_value"
 
+# Options that hold a setting per column
+_COLUMN_SPECIFIC_ARGS: Final = (
+    "align",
+    "valign",
+    "max_width",
+    "min_width",
+    "int_format",
+    "float_format",
+    "custom_format",
+    "none_format",
+)
+
 RowType: TypeAlias = list[Any]
 AlignType: TypeAlias = Literal["l", "c", "r"]
 VAlignType: TypeAlias = Literal["t", "m", "b"]
@@ -506,16 +518,7 @@ class PrettyTable:
 
     def _column_specific_args(self) -> None:
         # Column specific arguments, use property.setters
-        for attr in (
-            "align",
-            "valign",
-            "max_width",
-            "min_width",
-            "int_format",
-            "float_format",
-            "custom_format",
-            "none_format",
-        ):
+        for attr in _COLUMN_SPECIFIC_ARGS:
             setattr(
                 self, attr, (self._kwargs[attr] or {}) if attr in self._kwargs else {}
             )
@@ -861,27 +864,38 @@ class PrettyTable:
             old_names = self._field_names[:]
         self._field_names = val
 
+        if old_names:
+            self._rename_column_specific_args(old_names, val)
+            return
+
         self._column_specific_args()
 
-        if self._align and old_names:
-            for old_name, new_name in zip(old_names, val):
-                self._align[new_name] = self._align[old_name]
-            for old_name in old_names:
-                if old_name not in val:
-                    self._align.pop(old_name, None)
-        elif self._align:
+        if self._align:
             for field_name in self._field_names:
                 self._align[field_name] = self._align[BASE_ALIGN_VALUE]
         else:
             self.align = "c"
-        if self._valign and old_names:
-            for old_name, new_name in zip(old_names, val):
-                self._valign[new_name] = self._valign[old_name]
-            for old_name in old_names:
-                if old_name not in val:
-                    self._valign.pop(old_name, None)
-        else:
-            self.valign = "t"
+        self.valign = "t"
+
+    def _rename_column_specific_args(
+        self, old_names: list[str], new_names: list[str]
+    ) -> None:
+        # Columns are being renamed: each column keeps its own settings under
+        # its new name, rather than having them reset to the constructor values.
+        for attr in _COLUMN_SPECIFIC_ARGS:
+            settings = getattr(self, f"_{attr}")
+            old_values = {
+                name: settings[name] for name in old_names if name in settings
+            }
+            for name in old_names:
+                settings.pop(name, None)
+            for old_name, new_name in zip(old_names, new_names):
+                if old_name in old_values:
+                    # Skip the change callbacks: the values were validated when
+                    # they were set, and the format callbacks would drop the
+                    # int/float/none formats of a column with a custom format
+                    # (and vice versa) while the settings are moved.
+                    dict.__setitem__(settings, new_name, old_values[old_name])
 
     def _align_callback(self, field_name, old_value, new_value):
         """Callback to call validators if dict attrs are modified.
